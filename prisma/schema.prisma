@@ -1,0 +1,162 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum ResourceType {
+  YOUTUBE
+  PDF
+  DOCUMENTATION
+}
+
+model Domain {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
+  description String?
+  summary     String?
+  subDomains  SubDomain[]
+}
+
+model SubDomain {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String
+  domainId    String
+  description String?
+  summary     String?
+  domain      Domain   @relation(fields: [domainId], references: [id], onDelete: Cascade)
+  topics      Topic[]
+
+  @@index([domainId])
+}
+
+model Topic {
+  id            String      @id @default(cuid())
+  subDomainId   String
+  parentTopicId String?
+  title         String
+  slug          String
+  summary       String?
+  skillLevel    SkillLevel
+  displayOrder  Int
+  subDomain     SubDomain   @relation(fields: [subDomainId], references: [id], onDelete: Cascade)
+  parentTopic   Topic?      @relation("TopicHierarchy", fields: [parentTopicId], references: [id], onDelete: Cascade)
+  childTopics   Topic[]     @relation("TopicHierarchy")
+  resources     Resource[]
+  enrolledUsers EnrolledTopic[]
+
+  @@index([subDomainId])
+  @@index([parentTopicId])
+}
+
+model Resource {
+  id        String       @id @default(cuid())
+  topicId   String
+  type      ResourceType
+  title     String
+  url       String
+  thumbnail String?
+  author    String?
+  source    String?
+  summary   String?
+  topic     Topic        @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId])
+}
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  enrolledTopics EnrolledTopic[]
+  createdAt     DateTime  @default(now())
+}
+
+model Account {
+  id                 String  @id @default(cuid())
+  userId             String
+  type               String
+  provider           String
+  providerAccountId  String
+  refresh_token      String?  @db.Text
+  access_token       String?  @db.Text
+  expires_at         Int?
+  token_type         String?
+  scope              String?
+  id_token           String?  @db.Text
+  session_state      String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model EnrolledTopic {
+  id        String   @id @default(cuid())
+  userId    String
+  topicId   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, topicId])
+}
+
+model SchoolClass {
+  id        String          @id @default(uuid())
+  grade     Int             // 6 to 12
+  subjects  SchoolSubject[]
+  createdAt DateTime        @default(now())
+}
+
+model SchoolSubject {
+  id            String        @id @default(uuid())
+  name          String        // Maths, Physics, Chemistry, etc.
+  medium        String        @default("English") // English or Tamil
+  classId       String
+  class         SchoolClass   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  chapters      ChapterNode[]
+  createdAt     DateTime      @default(now())
+}
+
+model ChapterNode {
+  id            String   @id @default(uuid())
+  title         String   // e.g., "Chapter 1: Basic Algebra"
+  term          String?  // Term 1, Term 2, or Full Year
+  portionSyllabus String @db.Text // Text content detailing the exam scope
+  solutionsJson String   @db.Text // Stringified JSON mapping Exercises to Questions & Answers
+  subjectId     String
+  subject       SchoolSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+}
